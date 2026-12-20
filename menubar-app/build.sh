@@ -12,7 +12,8 @@ cp ../app/hooks/telegram-notify.sh "$APP/Contents/Resources/hooks/"
 ./fetch_python.sh
 rm -rf "$APP/Contents/Resources/python"
 ditto vendor/python "$APP/Contents/Resources/python"
-find "$APP/Contents/Resources/python" -name '__pycache__' -type d -prune -exec rm -rf {} +
+find "$APP/Contents/Resources" -name '__pycache__' -type d -prune -exec rm -rf {} +
+rm -f "$APP/Contents/MacOS/ClaudeTelegram"
 swiftc -O -o "$APP/Contents/MacOS/Claude_Tg" main.swift Dashboard.swift Panel.swift -framework Cocoa -framework IOKit -framework SwiftUI -framework Charts
 cat > "$APP/Contents/Info.plist" <<'PL'
 <?xml version="1.0" encoding="UTF-8"?>

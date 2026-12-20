@@ -55,7 +55,7 @@ final class DashModel: ObservableObject {
 
     func load(force: Bool = false) {
         let r = range
-        if !force, let c = cache[r], Date().timeIntervalSince(c.0) < 120 { data = c.1; failed = false; return }
+        if !force, let c = cache[r], Date().timeIntervalSince(c.0) < 120 { generation += 1; loading = false; data = c.1; failed = false; return }
         loading = true
         generation += 1
         let gen = generation

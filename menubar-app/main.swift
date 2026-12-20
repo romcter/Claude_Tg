@@ -6,17 +6,22 @@ import Darwin
 // Menu bar app controlling the Telegram bot via bot.sh. Never touches bot logic or secrets.
 
 let home = NSHomeDirectory()
-let botDir = home + "/.claude/telegram-bot"
+let legacyBotDir = home + "/.claude/telegram-bot"
+/// The bot runs from the app bundle; the old runtime copy is only a fallback (e.g. when run unbundled).
+let botDir: String = {
+    if let r = Bundle.main.resourcePath, FileManager.default.fileExists(atPath: r + "/bot/bot.py") { return r + "/bot" }
+    return legacyBotDir
+}()
 let botSh = botDir + "/bot.sh"
 let appHome = home + "/Library/Application Support/Claude_Tg"
 /// pid/log live in Application Support; a bot started by an older version still uses botDir until it is restarted.
 var legacyPidAlive: Bool {
-    guard let s = try? String(contentsOfFile: botDir + "/bot.pid", encoding: .utf8),
+    guard let s = try? String(contentsOfFile: legacyBotDir + "/bot.pid", encoding: .utf8),
           let pid = Int32(s.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
     return kill(pid, 0) == 0
 }
-var pidFile: String { (legacyPidAlive && !FileManager.default.fileExists(atPath: appHome + "/bot.pid")) ? botDir + "/bot.pid" : appHome + "/bot.pid" }
-var logFile: String { (legacyPidAlive && !FileManager.default.fileExists(atPath: appHome + "/bot.pid")) ? botDir + "/bot.log" : appHome + "/bot.log" }
+var pidFile: String { (legacyPidAlive && !FileManager.default.fileExists(atPath: appHome + "/bot.pid")) ? legacyBotDir + "/bot.pid" : appHome + "/bot.pid" }
+var logFile: String { (legacyPidAlive && !FileManager.default.fileExists(atPath: appHome + "/bot.pid")) ? legacyBotDir + "/bot.log" : appHome + "/bot.log" }
 let keepAwakeKey = "keepAwake"
 /// Python shipped inside the bundle (Contents/Resources/python); falls back to Xcode's when running unbundled.
 let pythonBin: String = {
@@ -42,7 +47,7 @@ let limitsPy = helperScript("limits.py")
 func runLimits() -> (Int32, String) {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: pythonBin)
-    p.arguments = ["-I", limitsPy]
+    p.arguments = ["-B", "-I", limitsPy]
     let out = Pipe()
     p.standardOutput = out
     p.standardError = FileHandle.nullDevice
@@ -60,7 +65,7 @@ let setupPy = helperScript("setup_telegram.py")
 func runSetup(_ cmd: String, input: String = "", timeout: Double = 30, holder: ((Process) -> Void)? = nil) -> [String: Any]? {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: pythonBin)
-    p.arguments = ["-I", setupPy, cmd]
+    p.arguments = ["-B", "-I", setupPy, cmd]
     let inp = Pipe(), out = Pipe()
     p.standardInput = inp
     p.standardOutput = out
@@ -79,7 +84,7 @@ func runSetup(_ cmd: String, input: String = "", timeout: Double = 30, holder: (
 func runStats(_ args: [String]) -> (Int32, String) {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: pythonBin)
-    p.arguments = ["-I", statsPy] + args
+    p.arguments = ["-B", "-I", statsPy] + args
     let out = Pipe()
     p.standardOutput = out
     p.standardError = FileHandle.nullDevice
@@ -100,22 +105,23 @@ final class ProcBox {
     func cancel() { lock.lock(); defer { lock.unlock() }; cancelled = true; p?.terminate() }
 }
 
-/// Deploys the bot bundled in Contents/Resources to the runtime dir (~/.claude/telegram-bot) and the hook script
-/// to ~/.claude/hooks. Only differing files are copied, after a backup. Never restarts the bot.
+/// Installs the hook entry point (it execs the bot code inside the bundle) into ~/.claude/hooks. Only differing files are copied, after a backup. Never restarts the bot.
 func installBundledBot() {
     let fm = FileManager.default
     guard let res = Bundle.main.resourcePath, fm.fileExists(atPath: res + "/bot/bot.py") else { return }
     var jobs: [(String, String)] = []
-    for f in (try? fm.contentsOfDirectory(atPath: res + "/bot")) ?? [] where f != "__pycache__" {
-        jobs.append((res + "/bot/" + f, botDir + "/" + f))
-    }
     jobs.append((res + "/hooks/telegram-notify.sh", home + "/.claude/hooks/telegram-notify.sh"))
-    let changed = jobs.filter { !fm.contentsEqual(atPath: $0.0, andPath: $0.1) }
+    // Copy only files that differ AND are not newer on disk (a newer deploy.sh result must not be rolled back).
+    func mtime(_ p: String) -> Date? { (try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date }
+    let changed = jobs.filter { j in
+        if fm.contentsEqual(atPath: j.0, andPath: j.1) { return false }
+        if let s = mtime(j.0), let d = mtime(j.1), d > s { return false }
+        return true
+    }
     if changed.isEmpty { return }
     let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
     let bk = home + "/Library/Application Support/Claude_Tg/backups/" + f.string(from: Date())
     try? fm.createDirectory(atPath: bk, withIntermediateDirectories: true)
-    try? fm.createDirectory(atPath: botDir, withIntermediateDirectories: true)
     try? fm.createDirectory(atPath: home + "/.claude/hooks", withIntermediateDirectories: true)
     for (src, dst) in changed {
         if fm.fileExists(atPath: dst) { try? fm.copyItem(atPath: dst, toPath: bk + "/" + (dst as NSString).lastPathComponent) }
@@ -138,7 +144,7 @@ func runAccounts(_ args: [String]) -> (Int32, String) {
 func runAccountsFull(_ args: [String]) -> (Int32, String, String) {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: pythonBin)
-    p.arguments = ["-I", accountsPy] + args
+    p.arguments = ["-B", "-I", accountsPy] + args
     let out = Pipe()
     p.standardOutput = out
     let err = Pipe()
@@ -489,8 +495,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// Finds the claude binary (a GUI app has a minimal PATH).
     private func claudePath() -> String? {
+        let fm = FileManager.default
+        if let o = ProcessInfo.processInfo.environment["CCTB_CLAUDE"], fm.isExecutableFile(atPath: o) { return o }
         let c = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", home + "/.local/bin/claude", home + "/.claude/local/claude"]
-        return c.first { FileManager.default.isExecutableFile(atPath: $0) }
+        if let f = c.first(where: { fm.isExecutableFile(atPath: $0) }) { return f }
+        // npm/nvm/volta installs live on the user's shell PATH, which a GUI app does not inherit: ask the user's shell
+        // (interactive, so ~/.zshrc is read too). Output goes to a file: a background job holding a pipe cannot stall us.
+        // Call this off the main thread.
+        let shell = fm.isExecutableFile(atPath: ProcessInfo.processInfo.environment["SHELL"] ?? "") ? ProcessInfo.processInfo.environment["SHELL"]! : "/bin/zsh"
+        let tmp = NSTemporaryDirectory() + "cctb-claude-\(ProcessInfo.processInfo.processIdentifier)"
+        fm.createFile(atPath: tmp, contents: nil, attributes: [.posixPermissions: 0o600])
+        defer { try? fm.removeItem(atPath: tmp) }
+        guard let fh = FileHandle(forWritingAtPath: tmp) else { return nil }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: shell)
+        p.arguments = ["-l", "-i", "-c", "command -v claude"]
+        p.standardOutput = fh; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let pid = p.processIdentifier
+        let killer = DispatchWorkItem { if p.isRunning { p.terminate(); usleep(500_000); if p.isRunning { kill(pid, SIGKILL) } } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3, execute: killer)
+        p.waitUntilExit(); killer.cancel()
+        try? fh.close()
+        let text = (try? String(contentsOfFile: tmp, encoding: .utf8)) ?? ""
+        let path = text.split(separator: "\n").map(String.init).last { $0.hasPrefix("/") } ?? ""
+        return fm.isExecutableFile(atPath: path) ? path : nil
     }
 
     /// Writes a tiny helper that opens a URL in Chrome (falls back to the default browser).
@@ -519,11 +548,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
             try? p.run(); p.waitUntilExit()
         }
-        guard let claude = claudePath(), let helper = browserHelper() else {
-            alert("Не вдалося почати авторизацію", "Не знайдено програму claude. Встановіть Claude Code.")
-            return
-        }
         DispatchQueue.global().async {
+            guard let claude = self.claudePath(), let helper = self.browserHelper() else {
+                DispatchQueue.main.async { self.alert("Не вдалося почати авторизацію", "Не знайдено програму claude. Встановіть Claude Code.") }
+                return
+            }
             let (st, dir) = runAccounts(["config-dir", id])
             DispatchQueue.main.async {
                 guard st == 0, !dir.isEmpty else { self.alert("Помилка", "Не вдалося підготувати авторизацію."); return }

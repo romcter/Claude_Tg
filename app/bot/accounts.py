@@ -96,19 +96,30 @@ def _autoname(d):
 
 
 def _dedupe(d):
-    """Unregister entries that are the same account (same accountUuid) as another entry or as the default.
-    Keeps the one with a valid login, then the re-authorized one, then the oldest. Nothing is deleted on disk."""
+    """Entries that are the same account (same accountUuid) as the default are hidden ("shadowed"), not deleted:
+    they reappear if the default ~/.claude is later signed in as someone else. Among registered entries sharing
+    one accountUuid, the extra ones are unregistered: keep the one with a valid login, then the re-authorized one,
+    then the oldest. Nothing is deleted on disk."""
     changed, default_uuid = False, account_uuid(None)
     groups = {}
     for a in d["accounts"]:
+        if a.get("new"):  # fresh login not yet reconciled: never touch it here
+            continue
         u = account_uuid(a["dir"]) if isinstance(a.get("dir"), str) else None
-        if u:
+        if not u:
+            continue
+        if default_uuid and u == default_uuid:
+            if not a.get("shadowed"):
+                a["shadowed"] = True
+                changed = True
+        else:
+            if a.get("shadowed"):
+                del a["shadowed"]
+                changed = True
             groups.setdefault(u, []).append(a)
     drop = []
-    for u, g in groups.items():
-        if u == default_uuid:
-            drop.extend(g)
-        elif len(g) > 1:
+    for g in groups.values():
+        if len(g) > 1:
             g.sort(key=lambda a: (not login_ok(a["dir"]), not a.get("reauthorized"), a.get("added", 0)))
             drop.extend(g[1:])
     if drop:
@@ -149,6 +160,8 @@ def load_accounts():
     out = [(DEFAULT_ID, f"Основний ({dn})" if dn else "Основний", None, True, login_ok(None))]
     for a in _load()["accounts"]:
         d = a.get("dir", "")
+        if a.get("shadowed"):  # same account as the default one
+            continue
         if _ID_RE.match(str(a.get("id", ""))) and isinstance(d, str) and os.path.isdir(d):
             out.append((a["id"], a.get("name") or "Акаунт", d, False, login_ok(d)))
     return out
