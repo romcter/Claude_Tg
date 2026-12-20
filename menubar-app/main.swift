@@ -280,13 +280,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.lastError = lastError
         model.awake = awake
         if let b = item.button {
-            let img = NSImage(systemSymbolName: running ? "paperplane.fill" : "paperplane", accessibilityDescription: "Claude_Tg")
-            img?.isTemplate = true
-            b.image = img
-            b.imagePosition = .imageLeft
-            b.title = awake ? " ☕" : ""
+            b.image = statusImage(running: running, awake: awake)
+            b.imagePosition = .imageOnly
+            b.title = ""
             b.toolTip = busy ? "Бот: виконується…" : (running ? "Бот працює" : "Бот зупинено")
         }
+    }
+
+    /// Menu bar icon of constant width: just the plane; "keep awake" adds a small dot in its
+    /// corner instead of extra content, so toggling never shifts the icon or its popover.
+    private func statusImage(running: Bool, awake: Bool) -> NSImage {
+        let cfg = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+        let plane = NSImage(systemSymbolName: running ? "paperplane.fill" : "paperplane", accessibilityDescription: nil)?
+            .withSymbolConfiguration(cfg)
+        let w: CGFloat = 20, h: CGFloat = 18
+        let img = NSImage(size: NSSize(width: w, height: h), flipped: false) { _ in
+            if let p = plane {
+                p.draw(in: NSRect(x: (w - p.size.width) / 2, y: (h - p.size.height) / 2, width: p.size.width, height: p.size.height))
+            }
+            if awake {
+                NSColor.black.setFill()
+                NSBezierPath(ovalIn: NSRect(x: w - 6, y: 0.5, width: 5.5, height: 5.5)).fill()
+            }
+            return true
+        }
+        img.isTemplate = true
+        img.accessibilityDescription = awake ? "Claude_Tg, не засинати" : "Claude_Tg"
+        return img
     }
 
     // MARK: stats
