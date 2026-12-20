@@ -164,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var loginProcess: Process?
     private var clickMonitor: Any?
     private var wizardOpen = false
+    private var isPrimary = false  // false in a duplicate instance that quits at once (it must not stop the bot)
 
     func applicationDidFinishLaunching(_ n: Notification) {
         // Single instance only.
@@ -171,6 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
             .filter { $0.processIdentifier != me }
         if !others.isEmpty { NSApp.terminate(nil); return }
+        isPrimary = true
 
         model.act = Actions(
             start: { [weak self] in self?.run("start") },
@@ -409,8 +411,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         Токен зберігається лише на цьому Mac у файлі з правами тільки для вас.
         """
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
         field.placeholderString = "Токен від BotFather"
+        // Prefill the saved token so it can be checked or kept as is.
+        if let cur = runSetup("current", timeout: 10)?["token"] as? String { field.stringValue = cur }
         a.accessoryView = field
         a.addButton(withTitle: "Далі")
         a.addButton(withTitle: "Скасувати")
@@ -651,6 +655,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func applicationWillTerminate(_ n: Notification) {
         if let p = loginProcess, p.isRunning { p.terminate() }
+        // Quitting the app stops the bot too; the next launch starts it again.
+        if isPrimary {
+            wizardRestoreBot = false
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/bash")
+            p.arguments = [botSh, "stop"]
+            p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+            try? p.run(); p.waitUntilExit()
+        }
         if assertionID != 0 { IOPMAssertionRelease(assertionID) }
         if sysAssertionID != 0 { IOPMAssertionRelease(sysAssertionID) }
     }

@@ -1,7 +1,9 @@
 """First-run Telegram setup helper (stdlib only). Used by the menu bar app's wizard.
 
-Commands (all print one JSON line; the token is read from stdin and never printed or put in argv):
+Commands (all print one JSON line; the token is read from stdin and never put in argv):
   status                      -> {"configured": bool}
+  current                     -> {"token": "..."} the saved token ("" if none), for prefilling the wizard;
+                                 printed only to the app's pipe, never logged
   validate   (stdin: token)   -> {"ok": true, "username": "..."} | {"ok": false, "error": "..."}
   pair       (stdin: token line, code line) -> waits for a private "/start <code>" (the code is shown only to the
                                  owner through the deep link, so a stranger's /start cannot pair);
@@ -56,6 +58,13 @@ def cmd_status():
             if "=" in l and not l.lstrip().startswith("#")}
     ok = bool(keys.get("TG_TOKEN")) and re.fullmatch(r"-?\d+", keys.get("TG_CHAT_ID", "")) is not None
     out({"configured": ok})
+
+
+def cmd_current():
+    keys = {l.split("=", 1)[0].strip(): l.split("=", 1)[1].strip() for l in read_env_lines()
+            if "=" in l and not l.lstrip().startswith("#")}
+    t = keys.get("TG_TOKEN", "")
+    out({"token": t if TOKEN_RE.match(t) else ""})
 
 
 def cmd_validate():
@@ -142,7 +151,7 @@ def cmd_save():
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
-        {"status": cmd_status, "validate": cmd_validate, "pair": cmd_pair, "save": cmd_save}.get(
+        {"status": cmd_status, "current": cmd_current, "validate": cmd_validate, "pair": cmd_pair, "save": cmd_save}.get(
             cmd, lambda: out({"ok": False, "error": "usage"}))()
     except Exception:
         out({"ok": False, "error": "internal"})
