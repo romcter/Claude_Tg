@@ -6,22 +6,15 @@ import Darwin
 // Menu bar app controlling the Telegram bot via bot.sh. Never touches bot logic or secrets.
 
 let home = NSHomeDirectory()
-let legacyBotDir = home + "/.claude/telegram-bot"
-/// The bot runs from the app bundle; the old runtime copy is only a fallback (e.g. when run unbundled).
+/// The bot runs from the app bundle (Contents/Resources/bot).
 let botDir: String = {
     if let r = Bundle.main.resourcePath, FileManager.default.fileExists(atPath: r + "/bot/bot.py") { return r + "/bot" }
-    return legacyBotDir
+    return NSHomeDirectory() + "/Applications/Claude_Tg.app/Contents/Resources/bot"
 }()
 let botSh = botDir + "/bot.sh"
 let appHome = home + "/Library/Application Support/Claude_Tg"
-/// pid/log live in Application Support; a bot started by an older version still uses botDir until it is restarted.
-var legacyPidAlive: Bool {
-    guard let s = try? String(contentsOfFile: legacyBotDir + "/bot.pid", encoding: .utf8),
-          let pid = Int32(s.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
-    return kill(pid, 0) == 0
-}
-var pidFile: String { (legacyPidAlive && !FileManager.default.fileExists(atPath: appHome + "/bot.pid")) ? legacyBotDir + "/bot.pid" : appHome + "/bot.pid" }
-var logFile: String { (legacyPidAlive && !FileManager.default.fileExists(atPath: appHome + "/bot.pid")) ? legacyBotDir + "/bot.log" : appHome + "/bot.log" }
+let pidFile = appHome + "/bot.pid"
+let logFile = appHome + "/bot.log"
 let keepAwakeKey = "keepAwake"
 /// Python shipped inside the bundle (Contents/Resources/python); falls back to Xcode's when running unbundled.
 let pythonBin: String = {

@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 # APP_OUT overrides the output path (e.g. for a test build that must not replace the installed app).
 APP="${APP_OUT:-$HOME/Applications/Claude_Tg.app}"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/bot"
-# The whole bot ships inside the bundle; the app deploys it to ~/.claude/telegram-bot on launch.
+# The whole bot ships inside the bundle; bot.sh runs it from there.
 mkdir -p "$APP/Contents/Resources/hooks"
 for f in ../app/bot/*.py ../app/bot/*.json ../app/bot/bot.sh; do cp "$f" "$APP/Contents/Resources/bot/"; done
 cp ../app/hooks/telegram-notify.sh "$APP/Contents/Resources/hooks/"

@@ -1,11 +1,10 @@
 #!/bin/bash
 # Usage: bot.sh start|stop|restart|status|log
-LEGACY_DIR="$HOME/.claude/telegram-bot"
 # The bot runs from the app bundle this script lives in (Resources/bot); otherwise from the installed app.
 SELF="$(cd "$(dirname "$0")" && pwd)"
 if [ -f "$SELF/bot.py" ] && [ -f "$SELF/config.py" ]; then DIR="$SELF"
 elif [ -f "$HOME/Applications/Claude_Tg.app/Contents/Resources/bot/bot.py" ]; then DIR="$HOME/Applications/Claude_Tg.app/Contents/Resources/bot"
-else DIR="$LEGACY_DIR"; fi
+else echo "Не знайдено Claude_Tg.app з ботом."; exit 1; fi
 BUNDLED="$DIR/../python/bin/python3"
 XCODE=/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python
 if [ -x "$BUNDLED" ]; then PY="$BUNDLED"; else PY="$XCODE"; fi
@@ -13,10 +12,6 @@ APP="${CCTB_HOME:-$HOME/Library/Application Support/Claude_Tg}"
 mkdir -p "$APP"
 PIDF="${CCTB_PID_FILE:-$APP/bot.pid}"
 LOGF="${CCTB_LOG_FILE:-$APP/bot.log}"
-# Transition: a bot started by an older version still has its pid/log in $DIR; keep controlling it.
-if [ ! -f "$PIDF" ] && [ -f "$LEGACY_DIR/bot.pid" ] && kill -0 "$(cat "$LEGACY_DIR/bot.pid")" 2>/dev/null; then
-  PIDF="$LEGACY_DIR/bot.pid"; LOGF="$LEGACY_DIR/bot.log"
-fi
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 # A pid file survives reboots, so also check that the pid really is our bot (not an unrelated process).
 alive() {
