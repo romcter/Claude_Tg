@@ -182,7 +182,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             addAccount: { [weak self] in self?.addAccount() },
             importAccounts: { [weak self] in self?.importAccounts() },
             setupTelegram: { [weak self] in self?.setupTelegram() },
-            login: { [weak self] id in self?.openLogin(id) })
+            login: { [weak self] id in self?.openLogin(id) },
+            removeAccount: { [weak self] id in self?.removeAccount(id) })
 
         let host = NSHostingController(rootView: PanelView(model: model))
         host.sizingOptions = [.preferredContentSize]
@@ -586,6 +587,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 if st == 0, !id.isEmpty { self.openLogin(id) }
                 else if st == -1 { self.alert("Не вдалося додати", "Не вдалося запустити Python (потрібен Xcode).") }
                 else { self.alert("Не вдалося додати", errText.isEmpty ? "Невідома помилка." : errText) }
+            }
+        }
+    }
+
+    private func removeAccount(_ id: String) {
+        let name = model.accounts.first(where: { $0.id == id })?.name ?? "акаунт"
+        NSApp.activate(ignoringOtherApps: true)
+        let c = NSAlert()
+        c.messageText = "Прибрати «\(name)» зі списку?"
+        c.informativeText = "Акаунт зникне з бота й додатка. Вхід, папка й ключ у зв'язці ключів лишаються, нічого не видаляється. Додати його знову можна кнопкою «Додати»."
+        c.addButton(withTitle: "Прибрати")
+        c.addButton(withTitle: "Скасувати")
+        guard c.runModal() == .alertFirstButtonReturn else { return }
+        DispatchQueue.global().async {
+            let (st, _, errText) = runAccountsFull(["remove", id])
+            DispatchQueue.main.async {
+                self.loadAccounts()
+                if st != 0 { self.alert("Не вдалося прибрати", errText.isEmpty ? "Невідома помилка." : errText) }
             }
         }
     }

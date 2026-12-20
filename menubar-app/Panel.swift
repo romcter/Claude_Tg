@@ -6,6 +6,7 @@ struct Actions {
     var start = {}, stop = {}, restart = {}, toggleAwake = {}, showLog = {}, quit = {}
     var addAccount = {}, importAccounts = {}, setupTelegram = {}
     var login: (String) -> Void = { _ in }
+    var removeAccount: (String) -> Void = { _ in }
 }
 
 struct Limits {
@@ -201,6 +202,10 @@ struct PanelView: View {
                                             .controlSize(.small)
                                             .buttonStyle(.bordered)
                                             .tint(a.login ? nil : .red)
+                                        Button { model.act.removeAccount(a.id) } label: { Image(systemName: "trash") }
+                                            .controlSize(.small)
+                                            .buttonStyle(.bordered)
+                                            .help("Прибрати зі списку")
                                     }
                                 }
                                 if let l = model.limits[a.id] {

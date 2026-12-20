@@ -196,11 +196,18 @@ def login_command(aid):
 
 
 def remove_account(aid):
-    """Unregister only. Files and keychain item are left alone (never delete credentials)."""
+    """Unregister only. Files and keychain item are left alone (never delete credentials).
+    The default account cannot be removed. Returns True if an entry was removed."""
+    if not _ID_RE.match(str(aid)):
+        raise ValueError("unknown account id")
     with _locked():
         d = _load(for_write=True)
-        d["accounts"] = [a for a in d["accounts"] if a.get("id") != aid]
+        left = [a for a in d["accounts"] if a.get("id") != aid]
+        if len(left) == len(d["accounts"]):
+            return False
+        d["accounts"] = left
         _save(d)
+        return True
 
 
 def reconcile(aid):
@@ -301,7 +308,14 @@ if __name__ == "__main__":
             print(e, file=sys.stderr); sys.exit(2)
         except Exception as e:
             print(e, file=sys.stderr); sys.exit(3)
+    elif cmd == ["remove"]:
+        try:
+            print("removed" if remove_account(sys.argv[2] if len(sys.argv) > 2 else "") else "absent")
+        except ValueError as e:
+            print(e, file=sys.stderr); sys.exit(2)
+        except Exception as e:
+            print(e, file=sys.stderr); sys.exit(3)
     elif cmd == ["import-ccswitch"]:
         print(import_ccswitch())
     else:
-        print("usage: accounts.py list | json | login-cmd <id> | add <name> | import-ccswitch")
+        print("usage: accounts.py list | json | login-cmd <id> | add <name> | remove <id> | import-ccswitch")
