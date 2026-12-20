@@ -190,3 +190,10 @@
 - Розгорнуто `deploy.sh --restart` (резервна копія `backups/20261220-170722`). Власник підтвердив: хук-сповіщення приходять, `/new` працює.
 - Не робилось (у BACKLOG за потреби): атомарна підміна пакунка під час збірки; прибрати перехідну гілку `bot.sh` зі старим pid після видалення `~/.claude/telegram-bot`.
 - Лишилось: ручний тест майстра Telegram на тестовому боті, тест подвійного кліку по іконці меню, видалення `~/.claude/telegram-bot` після пробного дня (зі списком і згодою), запис «Claude Telegram» у Повному доступі (ручна дія).
+
+## Нотаризація (2026-12-20)
+- Сертифікат «Developer ID Application: Roman Prijmuk (6A4TH536QK)» у login keychain, дійсний до 01.2028.
+- Профіль notarytool `claude-tg` (API-ключ App Store Connect) збережено в Keychain.
+- Нотаризацію пройдено (заявка ed40c07e…, Accepted). Перша довга (~1 год), наступні мають бути швидшими.
+- Нова версія для інших: `menubar-app/notarize.sh` → `menubar-app/dist/Claude_Tg.zip`.
+- Увага: `build.sh` / `deploy.sh` без SIGN_IDENTITY ставлять у ~/Applications локально підписану (ad-hoc) збірку.
