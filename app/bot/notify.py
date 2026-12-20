@@ -8,6 +8,25 @@ signal.alarm(8)  # hard deadline: never hold Claude longer
 STATE = config.STATE_DIR
 os.makedirs(STATE, exist_ok=True)
 
+
+
+def bot_running():
+    """Same check as bot.sh `alive`: the pid file names a live bot.py process."""
+    try:
+        pid = int(open(config.PID_FILE).read().strip())
+        os.kill(pid, 0)
+        import subprocess
+        cmd = subprocess.run(["ps", "-p", str(pid), "-o", "command="],
+                             capture_output=True, text=True, timeout=3).stdout
+        return "bot.py" in cmd
+    except Exception:
+        return False
+
+
+# The menu bar "Stop" switches notifications off too: stay silent while the bot is stopped.
+if not bot_running():
+    sys.exit(0)
+
 mode = sys.argv[1] if len(sys.argv) > 1 else ""
 try:
     data = json.load(sys.stdin)
