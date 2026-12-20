@@ -16,6 +16,7 @@ let appHome = home + "/Library/Application Support/Claude_Tg"
 let pidFile = appHome + "/bot.pid"
 let logFile = appHome + "/bot.log"
 let keepAwakeKey = "keepAwake"
+let keepScreenKey = "keepScreenOn"
 /// Python shipped inside the bundle (Contents/Resources/python); falls back to Xcode's when running unbundled.
 let pythonBin: String = {
     if let r = Bundle.main.resourcePath {
@@ -155,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let popover = NSPopover()
     private let model = AppModel()
     private var assertionID: IOPMAssertionID = 0     // idle-sleep assertion
+    private var displayAssertionID: IOPMAssertionID = 0  // display-sleep assertion ("Не вимикати екран")
     private var sysAssertionID: IOPMAssertionID = 0  // system-sleep assertion (honoured on AC power)
     private var busy = false
     private var lastError = false
@@ -179,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             stop: { [weak self] in self?.run("stop") },
             restart: { [weak self] in self?.run("restart") },
             toggleAwake: { [weak self] in guard let s = self else { return }; s.setAwake(!s.isAwake, userChoice: true) },
+            toggleScreen: { [weak self] in guard let s = self else { return }; s.setScreenOn(s.displayAssertionID == 0, userChoice: true) },
             showLog: { [weak self] in self?.showLog() },
             quit: { NSApp.terminate(nil) },
             addAccount: { [weak self] in self?.addAccount() },
@@ -206,6 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         installBundledBot()
         installEditMenu()
         if UserDefaults.standard.bool(forKey: keepAwakeKey) { setAwake(true) }
+        if UserDefaults.standard.bool(forKey: keepScreenKey) { setScreenOn(true) }
         refreshConfigured()
         if !model.configured {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.setupTelegram() }
@@ -279,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.busy = busy
         model.lastError = lastError
         model.awake = awake
+        model.screenOn = displayAssertionID != 0
         if let b = item.button {
             b.image = statusImage(running: running, awake: awake)
             b.imagePosition = .imageOnly
@@ -673,6 +678,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         refresh()
     }
 
+    /// "Don't turn off the display": a separate display-sleep assertion.
+    private func setScreenOn(_ on: Bool, userChoice: Bool = false) {
+        if on {
+            if displayAssertionID == 0 { displayAssertionID = makeAssertion("PreventUserIdleDisplaySleep") }
+        } else if displayAssertionID != 0 {
+            IOPMAssertionRelease(displayAssertionID); displayAssertionID = 0
+        }
+        if userChoice { UserDefaults.standard.set(on, forKey: keepScreenKey) }
+        refresh()
+    }
+
     func applicationWillTerminate(_ n: Notification) {
         if let p = loginProcess, p.isRunning { p.terminate() }
         // Quitting the app stops the bot too; the next launch starts it again.
@@ -686,6 +702,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         if assertionID != 0 { IOPMAssertionRelease(assertionID) }
         if sysAssertionID != 0 { IOPMAssertionRelease(sysAssertionID) }
+        if displayAssertionID != 0 { IOPMAssertionRelease(displayAssertionID) }
     }
 }
 

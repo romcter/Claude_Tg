@@ -3,7 +3,7 @@ import SwiftUI
 // Pop-over panel: "Керування" (bot, keep-awake, accounts) and "Статистика" tabs.
 
 struct Actions {
-    var start = {}, stop = {}, restart = {}, toggleAwake = {}, showLog = {}, quit = {}
+    var start = {}, stop = {}, restart = {}, toggleAwake = {}, toggleScreen = {}, showLog = {}, quit = {}
     var addAccount = {}, importAccounts = {}, setupTelegram = {}
     var login: (String) -> Void = { _ in }
     var removeAccount: (String) -> Void = { _ in }
@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     @Published var busy = false
     @Published var lastError = false
     @Published var awake = false
+    @Published var screenOn = false
     @Published var configured = true
     @Published var accounts: [Account] = []
     @Published var accountsFailed = false
@@ -152,11 +153,25 @@ struct PanelView: View {
                     Text("☕").font(.system(size: 22))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Не засинати").font(.headline)
-                        Text("Mac не засинає при бездіяльності. Закрита кришка ноутбука все одно присипляє його без живлення й монітора.")
+                        Text("Mac і бот працюють, екран може вимикатися. Закрита кришка ноутбука все одно присипляє його без живлення й монітора.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     Toggle("", isOn: Binding(get: { model.awake }, set: { _ in model.act.toggleAwake() }))
+                        .toggleStyle(.switch).labelsHidden()
+                }
+            }
+
+            CardBox {
+                HStack(spacing: 12) {
+                    Text("🖥️").font(.system(size: 22))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Не вимикати екран").font(.headline)
+                        Text("Екран не гасне при бездіяльності. На батареї розряджає швидше.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(get: { model.screenOn }, set: { _ in model.act.toggleScreen() }))
                         .toggleStyle(.switch).labelsHidden()
                 }
             }
