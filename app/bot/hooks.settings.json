@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/telegram-notify.sh start", "timeout": 15}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/telegram-notify.sh stop", "timeout": 15}]}],
+    "Notification": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/telegram-notify.sh notify", "timeout": 15}]}]
+  }
+}
