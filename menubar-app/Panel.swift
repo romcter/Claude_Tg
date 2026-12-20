@@ -228,7 +228,7 @@ struct PanelView: View {
                 Button { model.act.showLog() } label: { Label("Лог", systemImage: "doc.text") }
                 Button { model.act.setupTelegram() } label: { Label("Токен Telegram", systemImage: "key") }
                 Spacer()
-                Text("Вихід не зупиняє бота").font(.caption2).foregroundStyle(.secondary)
+                Text("Вихід зупиняє бота").font(.caption2).foregroundStyle(.secondary)
                 Button { model.act.quit() } label: { Label("Вийти", systemImage: "power") }
             }
             .controlSize(.small)
