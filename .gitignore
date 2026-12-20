@@ -5,3 +5,4 @@ menubar-app/vendor/
 *.app/
 .env*
 telegram.env
+menubar-app/dist/
