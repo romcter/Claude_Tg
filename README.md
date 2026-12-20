@@ -1,4 +1,4 @@
-# Claude Telegram
+# Claude_Tg
 
 Керуй сесіями [Claude Code](https://claude.com/claude-code) з телефону. Це іконка в рядку меню macOS і Telegram-бот: ти отримуєш сповіщення про завершені задачі й запити дозволів, відповідаєш кнопками або текстом, запускаєш нові сесії, а в додатку бачиш ліміти акаунтів і вартість.
 
@@ -35,10 +35,10 @@
 ## Встановлення
 
 ```bash
-git clone https://github.com/romcter/telegram-claude-bot.git
-cd telegram-claude-bot/menubar-app
-./build.sh          # збирає ~/Applications/Claude Telegram.app (Python завантажується з перевіркою SHA-256)
-open ~/Applications/"Claude Telegram.app"
+git clone https://github.com/romcter/Claude_Tg.git
+cd Claude_Tg/menubar-app
+./build.sh          # збирає ~/Applications/Claude_Tg.app (Python завантажується з перевіркою SHA-256)
+open ~/Applications/"Claude_Tg.app"
 ```
 
 Далі в меню натисни **Токен Telegram** і пройди майстер. Бот запускається разом із додатком.
@@ -53,7 +53,7 @@ open ~/Applications/"Claude Telegram.app"
 | `app/deploy.sh` | розгортання бота в робочу папку з резервною копією |
 | `docs/` | нотатки, карта повідомлень бота, беклог |
 
-Дані користувача (акаунти, стан, `bot.pid`, `bot.log`) лежать у `~/Library/Application Support/Claude Telegram/`. Токен і `chat_id`: `~/.claude/telegram.env` з правами 600. У репозиторій вони не потрапляють.
+Дані користувача (акаунти, стан, `bot.pid`, `bot.log`) лежать у `~/Library/Application Support/Claude_Tg/`. Токен і `chat_id`: `~/.claude/telegram.env` з правами 600. У репозиторій вони не потрапляють.
 
 ## Приватність і безпека
 

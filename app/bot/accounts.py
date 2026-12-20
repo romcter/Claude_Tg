@@ -4,7 +4,7 @@ judged only by presence of the keychain item that Claude Code itself creates."""
 import contextlib, fcntl, hashlib, json, os, re, subprocess, tempfile, time, uuid
 
 HOME = os.path.expanduser("~")
-APP_HOME = os.environ.get("CCTB_HOME") or os.path.join(HOME, "Library", "Application Support", "Claude Telegram")
+APP_HOME = os.environ.get("CCTB_HOME") or os.path.join(HOME, "Library", "Application Support", "Claude_Tg")
 REG = os.path.join(APP_HOME, "accounts.json")
 ACC_DIR = os.path.join(APP_HOME, "accounts")
 DEFAULT_ID = "default"

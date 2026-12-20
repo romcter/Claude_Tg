@@ -10,7 +10,7 @@ def _p(env, default):
 
 
 CLAUDE_HOME = _p("CCTB_CLAUDE_HOME", os.path.join(HOME, ".claude"))
-APP_HOME = _p("CCTB_HOME", os.path.join(HOME, "Library", "Application Support", "Claude Telegram"))
+APP_HOME = _p("CCTB_HOME", os.path.join(HOME, "Library", "Application Support", "Claude_Tg"))
 ENV_FILE = _p("CCTB_ENV_FILE", os.path.join(CLAUDE_HOME, "telegram.env"))  # secrets: token + chat id
 LEGACY_STATE_DIR = os.path.join(CLAUDE_HOME, ".tg-state")
 STATE_DIR = _p("CCTB_STATE_DIR", os.path.join(APP_HOME, "state"))

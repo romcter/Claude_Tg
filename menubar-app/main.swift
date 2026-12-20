@@ -8,7 +8,7 @@ import Darwin
 let home = NSHomeDirectory()
 let botDir = home + "/.claude/telegram-bot"
 let botSh = botDir + "/bot.sh"
-let appHome = home + "/Library/Application Support/Claude Telegram"
+let appHome = home + "/Library/Application Support/Claude_Tg"
 /// pid/log live in Application Support; a bot started by an older version still uses botDir until it is restarted.
 var legacyPidAlive: Bool {
     guard let s = try? String(contentsOfFile: botDir + "/bot.pid", encoding: .utf8),
@@ -33,7 +33,7 @@ func helperScript(_ name: String) -> String {
         let p = r + "/bot/" + name
         if FileManager.default.fileExists(atPath: p) { return p }
     }
-    return home + "/Documents/my_app/telegram-claude-bot/app/bot/" + name
+    return home + "/Documents/my_app/Claude_Tg/app/bot/" + name
 }
 let accountsPy = helperScript("accounts.py")
 let limitsPy = helperScript("limits.py")
@@ -113,7 +113,7 @@ func installBundledBot() {
     let changed = jobs.filter { !fm.contentsEqual(atPath: $0.0, andPath: $0.1) }
     if changed.isEmpty { return }
     let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
-    let bk = home + "/Library/Application Support/Claude Telegram/backups/" + f.string(from: Date())
+    let bk = home + "/Library/Application Support/Claude_Tg/backups/" + f.string(from: Date())
     try? fm.createDirectory(atPath: bk, withIntermediateDirectories: true)
     try? fm.createDirectory(atPath: botDir, withIntermediateDirectories: true)
     try? fm.createDirectory(atPath: home + "/.claude/hooks", withIntermediateDirectories: true)
@@ -278,7 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.lastError = lastError
         model.awake = awake
         if let b = item.button {
-            let img = NSImage(systemSymbolName: running ? "paperplane.fill" : "paperplane", accessibilityDescription: "Claude Telegram")
+            let img = NSImage(systemSymbolName: running ? "paperplane.fill" : "paperplane", accessibilityDescription: "Claude_Tg")
             img?.isTemplate = true
             b.image = img
             b.imagePosition = .imageLeft
@@ -495,7 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// Writes a tiny helper that opens a URL in Chrome (falls back to the default browser).
     private func browserHelper() -> String? {
-        let dir = home + "/Library/Application Support/Claude Telegram"
+        let dir = home + "/Library/Application Support/Claude_Tg"
         let path = dir + "/open-chrome.sh"
         let body = "#!/bin/bash\n/usr/bin/open -a \"Google Chrome\" \"$1\" 2>/dev/null || /usr/bin/open \"$1\"\n"
         do {
@@ -590,7 +590,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func makeAssertion(_ type: String) -> IOPMAssertionID {
         var id: IOPMAssertionID = 0
         let r = IOPMAssertionCreateWithName(type as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                            "Claude Telegram: keep Mac awake while bot sessions run" as CFString, &id)
+                                            "Claude_Tg: keep Mac awake while bot sessions run" as CFString, &id)
         return r == kIOReturnSuccess ? id : 0
     }
 

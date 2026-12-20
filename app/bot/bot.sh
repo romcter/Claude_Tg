@@ -1,10 +1,10 @@
 #!/bin/bash
 # Usage: bot.sh start|stop|restart|status|log
 DIR="$HOME/.claude/telegram-bot"
-BUNDLED="$HOME/Applications/Claude Telegram.app/Contents/Resources/python/bin/python3"
+BUNDLED="$HOME/Applications/Claude_Tg.app/Contents/Resources/python/bin/python3"
 XCODE=/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python
 if [ -x "$BUNDLED" ]; then PY="$BUNDLED"; else PY="$XCODE"; fi
-APP="${CCTB_HOME:-$HOME/Library/Application Support/Claude Telegram}"
+APP="${CCTB_HOME:-$HOME/Library/Application Support/Claude_Tg}"
 mkdir -p "$APP"
 PIDF="${CCTB_PID_FILE:-$APP/bot.pid}"
 LOGF="${CCTB_LOG_FILE:-$APP/bot.log}"

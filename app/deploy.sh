@@ -7,7 +7,7 @@ set -euo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DST="${CCTB_BOT_DIR:-$HOME/.claude/telegram-bot}"
 HOOK_DST="$HOME/.claude/hooks/telegram-notify.sh"
-BK="$HOME/Library/Application Support/Claude Telegram/backups/$(date +%Y%m%d-%H%M%S)"
+BK="$HOME/Library/Application Support/Claude_Tg/backups/$(date +%Y%m%d-%H%M%S)"
 FILES="accounts.py bot.py common.py config.py limits.py msgstore.py notify.py stats.py usage_api.py hooks.settings.json bot.sh"
 
 # 1. syntax check before touching anything
