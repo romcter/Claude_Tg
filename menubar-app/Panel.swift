@@ -17,6 +17,13 @@ struct Limits {
     var staleMinutes: Int? = nil   // age of saved numbers shown when live ones are unavailable
 }
 
+/// Used share of a window right now; a window whose reset time has passed is empty again.
+func usedNow(_ used: Double?, _ reset: Double?) -> Double? {
+    guard let u = used else { return nil }
+    if let r = reset, r <= Date().timeIntervalSince1970 { return 0 }
+    return min(max(u, 0), 100)
+}
+
 final class AppModel: ObservableObject {
     @Published var limits: [String: Limits] = [:]
     @Published var running = false
@@ -32,6 +39,30 @@ final class AppModel: ObservableObject {
     @Published var todayCost: String?
     @Published var tab = 0
     var act = Actions()
+
+    /// The active account first, then by the 5-hour share left, largest first. Accounts with 10% of the
+    /// week or less left go below the rest.
+    var sortedAccounts: [Account] {
+        accounts.enumerated().map { (i: $0.offset, a: $0.element, key: sortKey($0.element)) }
+            .sorted { x, y in
+                if x.a.active != y.a.active { return x.a.active }
+                if x.key != y.key { return y.key.lexicographicallyPrecedes(x.key) }
+                return x.i < y.i  // equal or unknown: keep the list order
+            }
+            .map { $0.a }
+    }
+
+    /// [has weekly reserve, 5-hour left, weekly left], in percent as shown in the row.
+    /// Accounts that cannot be used or have no numbers go last.
+    private func sortKey(_ a: Account) -> [Double] {
+        let last: [Double] = [-1, -1, -1]
+        guard a.login, a.usable, let l = limits[a.id], !l.dead else { return last }
+        let five = usedNow(l.five, l.fiveReset).map { (100 - $0).rounded() }
+        let week = usedNow(l.week, l.weekReset).map { (100 - $0).rounded() }
+        if five == nil && week == nil { return last }
+        // An unknown weekly figure does not count against the account.
+        return [(week ?? 100) > 10 ? 1 : 0, five ?? -1, week ?? -1]
+    }
 }
 
 struct CardBox<Content: View>: View {
@@ -61,23 +92,17 @@ struct LimitText: View {
     let used: Double?
     let reset: Double?
 
-    /// A window whose reset time has passed is empty again.
-    var usedNow: Double? {
-        guard let u = used else { return nil }
-        if let r = reset, r <= Date().timeIntervalSince1970 { return 0 }
-        return min(max(u, 0), 100)
-    }
     var color: Color {
-        guard let u = usedNow else { return .gray }
+        guard let u = usedNow(used, reset) else { return .gray }
         return u >= 90 ? .red : (u >= 70 ? .orange : .green)
     }
 
     var body: some View {
         HStack(spacing: 5) {
             Text(title).foregroundStyle(.secondary)
-            Text(usedNow.map { "\(Int((100 - $0).rounded()))%" } ?? "—")
+            Text(usedNow(used, reset).map { "\(Int((100 - $0).rounded()))%" } ?? "—")
                 .fontWeight(.semibold).foregroundStyle(color)
-            if let u = usedNow, u > 0 {
+            if let u = usedNow(used, reset), u > 0 {
                 Text("· " + remainingText(reset)).foregroundStyle(.secondary)
             }
         }
@@ -202,7 +227,8 @@ struct PanelView: View {
                 }
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(model.accounts) { a in
+                        let accounts = model.sortedAccounts
+                        ForEach(accounts) { a in
                             let dead = model.limits[a.id]?.dead ?? false
                             let signedIn = a.login && !dead
                             VStack(alignment: .leading, spacing: 6) {
@@ -252,7 +278,7 @@ struct PanelView: View {
                                 }
                             }
                             .padding(.vertical, 7)
-                            if a.id != model.accounts.last?.id { Divider() }
+                            if a.id != accounts.last?.id { Divider() }
                         }
                     }
                 }
