@@ -332,6 +332,19 @@ def remove_account(aid):
         return True
 
 
+def discard_unfinished(aid):
+    """Drop a freshly added entry whose sign-in never happened. Anything that has a login stays."""
+    with _locked():
+        d = _load(for_write=True)
+        left = [a for a in d["accounts"]
+                if not (a.get("id") == aid and a.get("new") and a.get("dir") and not account_uuid(a["dir"]))]
+        if len(left) == len(d["accounts"]):
+            return False
+        d["accounts"] = left
+        _save(d)
+        return True
+
+
 def reconcile(aid):
     """Call after a successful authorization. Detects whether the account just authorized is one we
     already have (same accountUuid). Output: pending | ok | dup-default | dup|<name>.
@@ -409,6 +422,11 @@ if __name__ == "__main__":
             print(u, n, c or "~/.claude", "login" if ok else "NO-LOGIN")
     elif cmd == ["json"]:
         print(json.dumps(listing(), ensure_ascii=False))
+    elif cmd == ["discard"]:
+        try:
+            discard_unfinished(sys.argv[2])
+        except Exception as e:
+            print(e, file=sys.stderr); sys.exit(3)
     elif cmd == ["use"]:
         try:
             print("installed" if use_account(sys.argv[2] if len(sys.argv) > 2 else "") else "ok")

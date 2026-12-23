@@ -164,6 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statsRunning = false
     private var limitsRunning = false
     private var loginProcess: Process?
+    private var loginId: String?  // account the running authorization belongs to
     private var clickMonitor: Any?
     private var wizardOpen = false
     private var isPrimary = false  // false in a duplicate instance that quits at once (it must not stop the bot)
@@ -593,7 +594,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 p.standardError = FileHandle.nullDevice
                 p.terminationHandler = { proc in
                     // Only a successful authorization is checked for duplicates (a replaced attempt exits non-zero).
-                    guard proc.terminationStatus == 0 else { DispatchQueue.main.async { self.loadAccounts() }; return }
+                    guard proc.terminationStatus == 0 else {
+                        DispatchQueue.main.async {
+                            // Cancelled or timed out: an added account that never signed in is not kept.
+                            // Skipped when the same account was simply restarted.
+                            if self.loginId != id || self.loginProcess === proc { _ = runAccounts(["discard", id]) }
+                            self.loadAccounts()
+                        }
+                        return
+                    }
                     DispatchQueue.global().async {
                         let (_, result) = runAccounts(["reconcile", id])
                         DispatchQueue.main.async {
@@ -606,6 +615,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 }
                 do { try p.run() } catch { self.alert("Не вдалося почати авторизацію", "Помилка запуску claude."); return }
                 self.loginProcess = p
+                self.loginId = id
                 // Safety net: do not leave the login process hanging forever.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 600) { if p.isRunning { p.terminate() } }
             }
