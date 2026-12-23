@@ -13,6 +13,8 @@ struct Actions {
 
 struct Limits {
     let five: Double?, fiveReset: Double?, week: Double?, weekReset: Double?
+    var dead = false               // the sign-in no longer works
+    var staleMinutes: Int? = nil   // age of saved numbers shown when live ones are unavailable
 }
 
 final class AppModel: ObservableObject {
@@ -201,6 +203,8 @@ struct PanelView: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(model.accounts) { a in
+                            let dead = model.limits[a.id]?.dead ?? false
+                            let signedIn = a.login && !dead
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 10) {
                                     Text(a.name).lineLimit(1)
@@ -208,13 +212,13 @@ struct PanelView: View {
                                     if a.active {
                                         Label("Активний", systemImage: "checkmark.circle.fill")
                                             .font(.caption).foregroundStyle(.green)
-                                    } else if a.login && a.usable {
+                                    } else if signedIn && a.usable {
                                         Button("Переключитись") { model.act.useAccount(a.id) }
                                             .controlSize(.small)
                                             .buttonStyle(.bordered)
                                     }
                                     if !a.isDefault {
-                                        if !a.login && a.usable {
+                                        if !signedIn && a.usable {
                                             Button("Потрібна авторизація") { model.act.login(a.id) }
                                                 .controlSize(.small)
                                                 .buttonStyle(.bordered)
@@ -227,12 +231,20 @@ struct PanelView: View {
                                             .menuStyle(.borderlessButton)
                                             .menuIndicator(.hidden)
                                             .fixedSize()
+                                            .frame(width: 20)
+                                    } else {
+                                        Color.clear.frame(width: 20, height: 1)  // no menu: keep the buttons aligned
                                     }
                                 }
                                 if !a.note.isEmpty {
                                     Text(a.note).font(.caption).foregroundStyle(.red)
                                 }
-                                if let l = model.limits[a.id] {
+                                if dead {
+                                    Text("вхід прострочений, увійдіть заново").font(.caption).foregroundStyle(.red)
+                                } else if let l = model.limits[a.id] {
+                                    if let m = l.staleMinutes {
+                                        Text("дані \(m >= 60 ? "\(m / 60) год" : "\(m) хв") тому").font(.caption).foregroundStyle(.orange)
+                                    }
                                     HStack(spacing: 14) {
                                         LimitText(title: "5 год", used: l.five, reset: l.fiveReset)
                                         LimitText(title: "Тиждень", used: l.week, reset: l.weekReset)

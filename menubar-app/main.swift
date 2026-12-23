@@ -338,7 +338,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 for r in arr {
                     guard let id = r["id"] as? String else { continue }
                     let n = { (k: String) -> Double? in (r[k] as? NSNumber)?.doubleValue }
-                    map[id] = Limits(five: n("five"), fiveReset: n("five_reset"), week: n("week"), weekReset: n("week_reset"))
+                    map[id] = Limits(five: n("five"), fiveReset: n("five_reset"), week: n("week"), weekReset: n("week_reset"),
+                                     dead: r["dead"] as? Bool ?? false,
+                                     staleMinutes: r["src"] as? String == "snap" ? (r["age"] as? NSNumber)?.intValue : nil)
                 }
             }
             DispatchQueue.main.async { self.limitsRunning = false; self.model.limitsLoading = false; if st == 0 { self.model.limits = map } }

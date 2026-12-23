@@ -187,7 +187,11 @@ def pick_folder(ah, mid=None):
     if not acc[0][4]:
         reply_temp("🔴 Логін цього акаунта прострочений. Увійди в цей акаунт на Mac (меню додатка → Акаунти) і повтори.", html=False)
         return
-    why = limit_block(get_limits(acc[0][0], acc[0][2]))
+    lim = get_limits(acc[0][0], acc[0][2])
+    if lim.get("dead"):
+        reply_temp("🔴 Логін цього акаунта прострочений. Увійди в цей акаунт на Mac (меню додатка → Акаунти) і повтори.", html=False)
+        return
+    why = limit_block(lim)
     if why:
         reply_temp(f"🚫 {acc[0][1]}: {why}. Сесію не запускаю.", html=False)
         return
