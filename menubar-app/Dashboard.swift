@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-// Usage dashboard window: cards + trend chart, data from `stats.py dashboard <range>`.
+// Usage dashboard window: cards + trend chart, data from `stats.py dashboards` (all ranges at once).
 
 struct DashTotals: Decodable {
     let cost: Double, requests: Int, input: Int, output: Int
@@ -45,27 +45,24 @@ func fmtCost(_ c: Double) -> String {
 
 final class DashModel: ObservableObject {
     enum Metric: String, CaseIterable { case tokens = "Токени", requests = "Запити", cost = "Вартість" }
-    @Published var range = "today" { didSet { load() } }
+    @Published var range = "today"
     @Published var metric = Metric.tokens
-    @Published var data: DashData?
+    @Published private var all: [String: DashData] = [:]
     @Published var loading = false
     @Published var failed = false
-    private var cache: [String: (Date, DashData)] = [:]
-    private var generation = 0
+    private var loadedAt = Date.distantPast
+    var data: DashData? { all[range] }
 
+    /// One run returns every range; the old numbers stay on screen while new ones are counted.
     func load(force: Bool = false) {
-        let r = range
-        if !force, let c = cache[r], Date().timeIntervalSince(c.0) < 120 { generation += 1; loading = false; data = c.1; failed = false; return }
+        if loading || (!force && Date().timeIntervalSince(loadedAt) < 60) { return }
         loading = true
-        generation += 1
-        let gen = generation
         DispatchQueue.global().async {
-            let (st, out) = runStats(["dashboard", r])
-            let d = st == 0 ? try? JSONDecoder().decode(DashData.self, from: Data(out.utf8)) : nil
+            let (st, out) = runStats(["dashboards"])
+            let d = st == 0 ? try? JSONDecoder().decode([String: DashData].self, from: Data(out.utf8)) : nil
             DispatchQueue.main.async {
-                guard gen == self.generation else { return }  // a newer request replaced this one
                 self.loading = false
-                if let d = d { self.cache[r] = (Date(), d); self.data = d; self.failed = false }
+                if let d = d { self.all = d; self.loadedAt = Date(); self.failed = false }
                 else { self.failed = true }
             }
         }
@@ -75,14 +72,16 @@ final class DashModel: ObservableObject {
 struct Card: View {
     let title: String, value: String, sub: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.callout).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 28, weight: .semibold))
-            Text(sub.isEmpty ? " " : sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 17, weight: .semibold))
+            if !sub.isEmpty {
+                Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.07)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.07)))
     }
 }
 
@@ -103,7 +102,7 @@ struct DashView: View {
 
             if let d = m.data {
                 let t = d.totals
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                     Card(title: "Вартість (за цінами API)", value: d.priced ? fmtCost(t.cost) : "—", sub: d.priced ? "" : "ціни недоступні")
                     Card(title: "Запитів", value: t.requests.formatted(), sub: "")
                     Card(title: "Оброблено токенів", value: fmtTokens(t.tokens), sub: "Вхід \(t.input.formatted()) · Вихід \(fmtTokens(t.output))")
@@ -178,6 +177,6 @@ struct DashView: View {
                 Button("Оновити") { m.load(force: true) }.controlSize(.small)
             }
         }
-        .onAppear { m.load(force: true) }
+        .onAppear { m.load() }
     }
 }

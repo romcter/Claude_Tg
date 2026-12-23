@@ -127,7 +127,7 @@ func installBundledBot() {
     }
 }
 
-struct Account: Identifiable { let id: String; let name: String; let isDefault: Bool; let login: Bool }
+struct Account: Identifiable { let id: String; let name: String; let isDefault: Bool; let login: Bool; let active: Bool; let usable: Bool; let note: String }
 
 /// Runs accounts.py (stdlib only, no secrets). Returns (exit status, stdout).
 func runAccounts(_ args: [String]) -> (Int32, String) {
@@ -188,7 +188,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             importAccounts: { [weak self] in self?.importAccounts() },
             setupTelegram: { [weak self] in self?.setupTelegram() },
             login: { [weak self] id in self?.openLogin(id) },
-            removeAccount: { [weak self] id in self?.removeAccount(id) })
+            removeAccount: { [weak self] id in self?.removeAccount(id) },
+            useAccount: { [weak self] id in self?.useAccount(id) })
 
         let host = NSHostingController(rootView: PanelView(model: model))
         host.sizingOptions = [.preferredContentSize]
@@ -351,10 +352,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                let arr = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] {
                 list = arr.compactMap { a in
                     guard let id = a["id"] as? String, let name = a["name"] as? String else { return nil }
-                    return Account(id: id, name: name, isDefault: a["default"] as? Bool ?? false, login: a["login"] as? Bool ?? false)
+                    return Account(id: id, name: name, isDefault: a["default"] as? Bool ?? false, login: a["login"] as? Bool ?? false, active: a["active"] as? Bool ?? false, usable: a["usable"] as? Bool ?? true, note: a["note"] as? String ?? "")
                 }
             }
-            DispatchQueue.main.async { self.model.accounts = list; self.model.accountsFailed = st != 0 }
+            let ordered = list.filter { $0.active } + list.filter { !$0.active }  // active account first
+            DispatchQueue.main.async { self.model.accounts = ordered; self.model.accountsFailed = st != 0 }
         }
     }
 
@@ -593,9 +595,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     // Only a successful authorization is checked for duplicates (a replaced attempt exits non-zero).
                     guard proc.terminationStatus == 0 else { DispatchQueue.main.async { self.loadAccounts() }; return }
                     DispatchQueue.global().async {
-                        // Duplicates are merged silently; the list just refreshes.
-                        _ = runAccounts(["reconcile", id])
-                        DispatchQueue.main.async { self.loadAccounts() }
+                        let (_, result) = runAccounts(["reconcile", id])
+                        DispatchQueue.main.async {
+                            self.loadAccounts()
+                            if result.hasPrefix("dup|") {
+                                self.alert("Новий акаунт не додано", "Вхід виконано під акаунтом «\(result.dropFirst(4))», а він уже є в списку. Щоб додати інший, спершу вийдіть із claude.ai у браузері.")
+                            }
+                        }
                     }
                 }
                 do { try p.run() } catch { self.alert("Не вдалося почати авторизацію", "Помилка запуску claude."); return }
@@ -638,12 +644,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
+    private func useAccount(_ id: String) {
+        DispatchQueue.global().async {
+            let (st, out, errText) = runAccountsFull(["use", id])
+            DispatchQueue.main.async {
+                self.loadAccounts()
+                if st != 0 { self.alert("Не вдалося переключити", errText.isEmpty ? "Невідома помилка." : errText) }
+                else if out == "installed" {
+                    self.alert("Перемикання налаштовано", "Відкрийте нове вікно термінала (один раз). Далі claude в будь-якій папці запускатиметься під вибраним акаунтом. Уже запущені сесії лишаються на своєму акаунті.")
+                }
+            }
+        }
+    }
+
     private func importAccounts() {
         DispatchQueue.global().async {
-            let (st, _) = runAccounts(["import-ccswitch"])
+            let (st, out) = runAccounts(["import-ccswitch"])
             DispatchQueue.main.async {
                 self.loadAccounts()
                 if st != 0 { self.alert("Імпорт", "Не вдалося імпортувати.") }
+                else if !out.isEmpty { self.alert("Імпорт", out) }
             }
         }
     }

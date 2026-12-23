@@ -57,7 +57,10 @@
 План реалізації:
 - Нативний Swift (`swiftc` вже є, Xcode встановлено), `NSStatusItem` + меню, `LSUIElement = true`.
 - Керує ботом через `bot.sh` і перевіряє `bot.pid`.
-- «Не засинати»: `IOPMAssertionCreateWithName` (PreventUserIdleSystemSleep), стан зберігається в `UserDefaults`, у меню видно чекмарк, біля іконки ☕.
+- «Не засинати»: `IOPMAssertionCreateWithName` (PreventUserIdleSystemSleep + PreventSystemSleep), стан у `UserDefaults` (`keepAwake`); на іконці в рядку меню це крапка в куті (ширина іконки стала, щоб нічого не зсувалось).
+- «Не вимикати екран»: окремий PreventUserIdleDisplaySleep, `UserDefaults` `keepScreenOn`.
+- Хук сповіщень мовчить, коли бот зупинено (`notify.py` перевіряє `bot.pid`).
+- Іконка додатка: `menubar-app/make_icon.swift` → `AppIcon.icns`. Підпис/нотаризація: `menubar-app/notarize.sh`.
 - Пункти меню: статус, Запустити/Зупинити, Перезапустити, Не засинати, Показати лог, Вийти (зупиняє і бота; наступний запуск додатка запускає його знову).
 - Збірка: `swiftc` → `~/Applications/Claude_Tg.app`, ad-hoc підпис (`codesign --sign -`), без адмін-прав.
 

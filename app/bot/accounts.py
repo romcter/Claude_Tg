@@ -1,13 +1,16 @@
 """Own account registry (replaces CC Switch). An account is a CLAUDE_CONFIG_DIR folder.
 The default account is the regular ~/.claude. Tokens are never read here: login validity is
 judged only by presence of the keychain item that Claude Code itself creates."""
-import contextlib, fcntl, hashlib, json, os, re, subprocess, tempfile, time, uuid
+import contextlib, fcntl, hashlib, json, os, re, shlex, shutil, subprocess, tempfile, time, uuid
 
 HOME = os.path.expanduser("~")
 APP_HOME = os.environ.get("CCTB_HOME") or os.path.join(HOME, "Library", "Application Support", "Claude_Tg")
 REG = os.path.join(APP_HOME, "accounts.json")
 ACC_DIR = os.path.join(APP_HOME, "accounts")
 DEFAULT_ID = "default"
+ACTIVE = os.path.join(APP_HOME, "active_account")  # "default" or a config dir; read by the shell function
+SHELL_FILE = os.path.join(APP_HOME, "shell.zsh")
+_MARK = "# Claude_Tg account switch"
 _ID_RE = re.compile(r"^[0-9a-f]{12}$")
 
 
@@ -96,36 +99,150 @@ def _autoname(d):
 
 
 def _dedupe(d):
-    """Entries that are the same account (same accountUuid) as the default are hidden ("shadowed"), not deleted:
-    they reappear if the default ~/.claude is later signed in as someone else. Among registered entries sharing
-    one accountUuid, the extra ones are unregistered: keep the one with a valid login, then the re-authorized one,
-    then the oldest. Nothing is deleted on disk."""
+    """Nothing is ever unregistered here. An entry that is the same account (same accountUuid) as the default,
+    or as a better entry (valid login, then re-authorized, then oldest), is marked "shadowed": the bot and the
+    statistics skip it, the app still lists it with an explanation, and it comes back once the logins differ."""
     changed, default_uuid = False, account_uuid(None)
     groups = {}
     for a in d["accounts"]:
         if a.get("new"):  # fresh login not yet reconciled: never touch it here
             continue
         u = account_uuid(a["dir"]) if isinstance(a.get("dir"), str) else None
-        if not u:
-            continue
-        if default_uuid and u == default_uuid:
-            if not a.get("shadowed"):
-                a["shadowed"] = True
-                changed = True
-        else:
-            if a.get("shadowed"):
-                del a["shadowed"]
-                changed = True
+        if u:
             groups.setdefault(u, []).append(a)
-    drop = []
-    for g in groups.values():
-        if len(g) > 1:
-            g.sort(key=lambda a: (not login_ok(a["dir"]), not a.get("reauthorized"), a.get("added", 0)))
-            drop.extend(g[1:])
-    if drop:
-        d["accounts"] = [a for a in d["accounts"] if not any(a is x for x in drop)]
-        changed = True
+    for u, g in groups.items():
+        g.sort(key=lambda a: (not login_ok(a["dir"]), not a.get("reauthorized"), a.get("added", 0)))
+        for i, a in enumerate(g):
+            hide = u == default_uuid or i > 0
+            if hide != bool(a.get("shadowed")):
+                a["shadowed"] = hide
+                changed = True
     return changed
+
+
+def _remember_emails(d):
+    """The email an entry was first seen with, to notice a later sign-in as somebody else."""
+    changed = False
+    for a in d["accounts"]:
+        if not a.get("email") and not a.get("new") and isinstance(a.get("dir"), str):
+            e = account_email(a["dir"])
+            if e:
+                a["email"] = e
+                changed = True
+    return changed
+
+
+def listing():
+    """Every registered account for the app, including the ones that cannot be used, with the reason."""
+    accs = load_accounts()
+    act = active_id(accs)
+    reg = {a.get("id"): a for a in _load()["accounts"]}
+    owner, out = {}, []
+    for u, n, c, dflt, ok in accs:
+        owner.setdefault(account_uuid(c), n)
+        was, now = reg.get(u, {}).get("email"), account_email(c)
+        note = f"увійдено як {now}" if was and now and was != now else ""
+        out.append({"id": u, "name": n, "dir": c, "default": dflt, "login": ok, "active": u == act,
+                    "usable": True, "note": note})
+    shown = {x["id"] for x in out}
+    for i, a in reg.items():
+        d = a.get("dir")
+        if i in shown or not _ID_RE.match(str(i)) or not isinstance(d, str):
+            continue
+        if not os.path.isdir(d):
+            note = "папку не знайдено"
+        else:
+            same = owner.get(account_uuid(d))
+            note = f"той самий акаунт, що й «{same}»" if same else "дубль іншого запису"
+        out.append({"id": i, "name": a.get("name") or "Акаунт", "dir": d, "default": False,
+                    "login": login_ok(d), "active": False, "usable": False, "note": note})
+    return out
+
+
+def active_dir():
+    """What the shell function will use: None = never switched, "default", or a config dir."""
+    try:
+        return open(ACTIVE).read().strip() or None
+    except OSError:
+        return None
+
+
+def active_id(accounts):
+    """Id of the account marked as active in load_accounts() output."""
+    cur = active_dir()
+    return next((u for u, _, d, _, _ in accounts if d and d == cur), DEFAULT_ID)
+
+
+def _write(path, text):
+    os.makedirs(APP_HOME, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=APP_HOME, suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def write_shell_file():
+    """The zsh function behind the switch. It reads the active account on every call, so a switch
+    also applies to terminal windows that are already open."""
+    hooks = shlex.quote(os.path.join(os.path.dirname(os.path.abspath(__file__)), "hooks.settings.json"))
+    _write(SHELL_FILE, f'''# Generated by Claude_Tg, do not edit.
+function claude {{
+  local f={shlex.quote(ACTIVE)} dir=""
+  [[ -r $f ]] && dir=$(<$f)
+  if [[ $dir == default ]]; then
+    ( unset CLAUDE_CONFIG_DIR; command claude "$@" )
+  elif [[ -n $dir && -d $dir ]]; then
+    local extra=()
+    [[ -r {hooks} && ${{@[(I)--settings*]}} -eq 0 ]] && extra=(--settings {hooks})
+    CLAUDE_CONFIG_DIR=$dir command claude $extra "$@"
+  else
+    command claude "$@"
+  fi
+}}
+''')
+
+
+def install_shell():
+    """Add one source line to ~/.zshrc (with a backup). Returns True if the file was changed."""
+    write_shell_file()
+    rc = os.path.join(os.environ.get("ZDOTDIR") or HOME, ".zshrc")
+    try:
+        with open(rc, "rb") as f:
+            old = f.read()
+    except FileNotFoundError:
+        old = b""
+    if _MARK.encode() in old:
+        return False
+    if old:
+        bk = os.path.join(APP_HOME, "backups", time.strftime("%Y%m%d-%H%M%S"))
+        os.makedirs(bk, exist_ok=True)
+        shutil.copy2(rc, os.path.join(bk, "zshrc"))
+    q = shlex.quote(SHELL_FILE)
+    with open(rc, "ab") as f:  # append keeps a symlinked or restricted ~/.zshrc as it is
+        f.write(f"\n[ -r {q} ] && source {q}  {_MARK}\n".encode())
+    return True
+
+
+def use_account(aid):
+    """Make this account the one a plain `claude` in the terminal starts under."""
+    a = next((x for x in load_accounts() if x[0] == aid), None)
+    if not a:
+        raise ValueError("unknown account id")
+    with _locked():
+        changed = install_shell()
+        _write(ACTIVE, a[2] or DEFAULT_ID)
+    return changed
+
+
+def _repair_active(d):
+    """The active folder left the registry (removed or merged as a duplicate): follow the same
+    account if it is still listed, otherwise fall back to the default one."""
+    cur = active_dir()
+    dirs = [a.get("dir") for a in d["accounts"] if not a.get("shadowed")]
+    if cur in (None, DEFAULT_ID) or cur in dirs:
+        return
+    u = account_uuid(cur)
+    _write(ACTIVE, next((x for x in dirs if u and x and account_uuid(x) == u), DEFAULT_ID))
 
 
 def autoname():
@@ -133,8 +250,12 @@ def autoname():
         d = _load(for_write=True)
         c1 = _dedupe(d)
         c2 = _autoname(d)
-        if c1 or c2:
+        c3 = _remember_emails(d)
+        if c1 or c2 or c3:
             _save(d)
+        _repair_active(d)
+        if os.path.exists(SHELL_FILE):  # the app may have moved since the file was written
+            write_shell_file()
 
 
 def keychain_service(cfg_dir):
@@ -157,7 +278,7 @@ def login_ok(cfg_dir):
 def load_accounts():
     """[(uid, name, config_dir_or_None, is_default, login_ok)] — same shape the bot already uses."""
     dn = email_name(account_email(None))
-    out = [(DEFAULT_ID, f"Основний ({dn})" if dn else "Основний", None, True, login_ok(None))]
+    out = [(DEFAULT_ID, dn or "Основний", None, True, login_ok(None))]
     for a in _load()["accounts"]:
         d = a.get("dir", "")
         if a.get("shadowed"):  # same account as the default one
@@ -207,6 +328,7 @@ def remove_account(aid):
             return False
         d["accounts"] = left
         _save(d)
+        _repair_active(d)
         return True
 
 
@@ -228,7 +350,7 @@ def reconcile(aid):
             if is_new:
                 d["accounts"] = [a for a in d["accounts"] if a is not me]
                 _save(d)
-            return "dup-default"
+            return "dup|" + (email_name(account_email(None)) or "")
         other = next((a for a in d["accounts"] if a is not me and isinstance(a.get("dir"), str)
                       and account_uuid(a["dir"]) == u), None)
         if other:
@@ -247,12 +369,13 @@ def reconcile(aid):
 
 def import_ccswitch():
     """Register existing CC Switch account folders by path (the keychain item is tied to the path,
-    so folders are referenced, not copied). Returns number of newly imported accounts."""
+    so folders are referenced, not copied). Returns (newly imported, notes about skipped folders)."""
     ccs = os.path.join(HOME, ".cc-switch")
     try:
         meta = json.load(open(os.path.join(ccs, "claude_accounts.json")))["accounts"]
     except Exception:
-        return 0
+        return 0, []
+    skipped = []
     mine = account_uuid(None)
     n = 0
     with _locked():
@@ -267,12 +390,15 @@ def import_ccswitch():
             if not re.match(r"^[0-9a-f]{32}$", lid) or not os.path.isdir(path) or path in known:
                 continue
             if account_uuid(path) in known_uuids:  # same account is already registered (or is the default)
+                label, real = a.get("email"), account_email(path)
+                if label and real and label != real:
+                    skipped.append(f"{label}: у CC Switch тут виконано вхід як {real}, тому не додано.")
                 continue
             d["accounts"].append({"id": uuid.uuid4().hex[:12], "name": f"Акаунт {i}", "dir": path,
                                   "added": int(time.time()), "imported": "cc-switch"})
             n += 1
         _save(d)
-    return n
+    return n, skipped
 
 
 if __name__ == "__main__":
@@ -282,8 +408,14 @@ if __name__ == "__main__":
         for u, n, c, dflt, ok in load_accounts():
             print(u, n, c or "~/.claude", "login" if ok else "NO-LOGIN")
     elif cmd == ["json"]:
-        print(json.dumps([{"id": u, "name": n, "dir": c, "default": d, "login": ok}
-                          for u, n, c, d, ok in load_accounts()], ensure_ascii=False))
+        print(json.dumps(listing(), ensure_ascii=False))
+    elif cmd == ["use"]:
+        try:
+            print("installed" if use_account(sys.argv[2] if len(sys.argv) > 2 else "") else "ok")
+        except ValueError as e:
+            print(e, file=sys.stderr); sys.exit(2)
+        except Exception as e:
+            print(e, file=sys.stderr); sys.exit(3)
     elif cmd == ["autoname"]:
         try:
             autoname()
@@ -316,6 +448,6 @@ if __name__ == "__main__":
         except Exception as e:
             print(e, file=sys.stderr); sys.exit(3)
     elif cmd == ["import-ccswitch"]:
-        print(import_ccswitch())
+        print("\n".join(import_ccswitch()[1]))
     else:
-        print("usage: accounts.py list | json | login-cmd <id> | add <name> | remove <id> | import-ccswitch")
+        print("usage: accounts.py list | json | login-cmd <id> | add <name> | remove <id> | use <id> | import-ccswitch")
