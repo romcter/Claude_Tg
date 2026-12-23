@@ -8,6 +8,7 @@ struct Actions {
     var login: (String) -> Void = { _ in }
     var removeAccount: (String) -> Void = { _ in }
     var useAccount: (String) -> Void = { _ in }
+    var refreshLimits = {}
 }
 
 struct Limits {
@@ -25,6 +26,7 @@ final class AppModel: ObservableObject {
     @Published var configured = true
     @Published var accounts: [Account] = []
     @Published var accountsFailed = false
+    @Published var limitsLoading = false
     @Published var todayCost: String?
     @Published var tab = 0
     var act = Actions()
@@ -180,6 +182,14 @@ struct PanelView: View {
                 HStack {
                     Text("Акаунти").font(.headline)
                     Text("залишок лімітів").font(.caption).foregroundStyle(.secondary)
+                    if model.limitsLoading {
+                        ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 16, height: 16)
+                    } else {
+                        Button { model.act.refreshLimits() } label: { Image(systemName: "arrow.clockwise") }
+                            .buttonStyle(.borderless)
+                            .frame(width: 16, height: 16)
+                            .help("Оновити ліміти всіх акаунтів")
+                    }
                     Spacer()
                     Button { model.act.importAccounts() } label: { Label("Імпорт", systemImage: "square.and.arrow.down") }
                     Button { model.act.addAccount() } label: { Label("Додати", systemImage: "plus") }

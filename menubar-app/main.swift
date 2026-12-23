@@ -190,7 +190,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             setupTelegram: { [weak self] in self?.setupTelegram() },
             login: { [weak self] id in self?.openLogin(id) },
             removeAccount: { [weak self] id in self?.removeAccount(id) },
-            useAccount: { [weak self] id in self?.useAccount(id) })
+            useAccount: { [weak self] id in self?.useAccount(id) },
+            refreshLimits: { [weak self] in self?.loadAccounts(); self?.refreshLimits() })
 
         let host = NSHostingController(rootView: PanelView(model: model))
         host.sizingOptions = [.preferredContentSize]
@@ -329,6 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func refreshLimits() {
         if limitsRunning { return }
         limitsRunning = true
+        model.limitsLoading = true
         DispatchQueue.global().async {
             let (st, out) = runLimits()
             var map: [String: Limits] = [:]
@@ -339,7 +341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     map[id] = Limits(five: n("five"), fiveReset: n("five_reset"), week: n("week"), weekReset: n("week_reset"))
                 }
             }
-            DispatchQueue.main.async { self.limitsRunning = false; if st == 0 { self.model.limits = map } }
+            DispatchQueue.main.async { self.limitsRunning = false; self.model.limitsLoading = false; if st == 0 { self.model.limits = map } }
         }
     }
 
